@@ -1,0 +1,34 @@
+package ru.finance;
+
+import java.io.Serializable;
+import java.time.LocalDateTime;
+import java.util.Objects;
+
+/** Неизменяемая финансовая операция кошелька. */
+public final class Transaction implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final TransactionType type;
+    private final String category;
+    private final double amount;
+    private final LocalDateTime createdAt;
+
+    public Transaction(TransactionType type, String category, double amount) {
+        this.type = Objects.requireNonNull(type);
+        this.category = requireText(category, "Категория");
+        if (!Double.isFinite(amount) || amount <= 0) {
+            throw new IllegalArgumentException("Сумма должна быть положительным числом.");
+        }
+        this.amount = amount;
+        this.createdAt = LocalDateTime.now();
+    }
+
+    private static String requireText(String value, String field) {
+        if (value == null || value.trim().isEmpty()) throw new IllegalArgumentException(field + " не может быть пустым.");
+        return value.trim();
+    }
+
+    public TransactionType getType() { return type; }
+    public String getCategory() { return category; }
+    public double getAmount() { return amount; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+}

@@ -1,0 +1,16 @@
+# Maven build output
+target/
+
+# Local Maven dependency cache used by this project
+.m2/
+
+# Runtime data: users and wallets
+data/
+
+# Java bytecode and IDE metadata
+*.class
+.idea/
+*.iml
+.project
+.classpath
+.settings/
