@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.Files;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 /** Точка входа и интерфейс командной строки. */
@@ -12,11 +14,12 @@ public final class Main {
     private static final String HELP =
             "Команды до входа: register <логин> <пароль>, login <логин> <пароль>, exit\n" +
             "Команды кошелька:\n" +
-            "  category expense|income <название>\n" +
-            "  budget <категория> <сумма>\n" +
+            "  category expense|income <название> | category rename|delete expense|income <...>\n" +
+            "  budget <категория> <сумма> | budget clear <категория>\n" +
             "  expense <категория> <сумма> | income <категория> <сумма>\n" +
             "  transfer <логин_получателя> <сумма>\n" +
-            "  report | stats <категория1,категория2> | report-file <путь>\n" +
+            "  report | history | stats <категория1,категория2> | stats-period <дата_с> <дата_по> <категории>\n" +
+            "  report-file <путь> | export-csv <путь> | import-csv <путь>\n" +
             "  logout | exit\n" +
             "Название категории с пробелами заключайте в кавычки: expense \"Коммунальные услуги\" 3000\n";
 
@@ -57,14 +60,10 @@ public final class Main {
         String command = p.get(0).toLowerCase(Locale.ROOT);
         switch (command) {
             case "category":
-                requireSize(p, 3);
-                if (p.get(1).equalsIgnoreCase("expense")) wallet.createExpenseCategory(p.get(2));
-                else if (p.get(1).equalsIgnoreCase("income")) wallet.createIncomeCategory(p.get(2));
-                else throw new IllegalArgumentException("Тип категории: expense или income.");
-                System.out.println("Категория создана.");
+                category(p, wallet);
                 break;
             case "budget":
-                requireSize(p, 3); wallet.setBudget(p.get(1), amount(p.get(2))); System.out.println("Бюджет установлен."); break;
+                budget(p, wallet); break;
             case "expense":
                 requireSize(p, 3); wallet.addExpense(p.get(1), amount(p.get(2))).forEach(System.out::println); System.out.println("Расход добавлен."); break;
             case "income":
@@ -74,12 +73,47 @@ public final class Main {
                 transfer(wallet, currentLogin, p.get(1), amount(p.get(2)), storage, auth);
                 break;
             case "report": System.out.print(wallet.report()); break;
+            case "history": System.out.print(wallet.history()); break;
             case "stats":
                 requireSize(p, 2); System.out.print(wallet.statistics(Arrays.asList(p.get(1).split(",")))); break;
+            case "stats-period":
+                requireSize(p, 4); System.out.print(wallet.statistics(Arrays.asList(p.get(3).split(",")), date(p.get(1)), date(p.get(2)))); break;
             case "report-file":
                 requireSize(p, 2); writeReport(p.get(1), wallet.report()); System.out.println("Отчёт записан в файл: " + p.get(1)); break;
+            case "export-csv":
+                requireSize(p, 2); WalletCsvCodec.exportTo(Paths.get(p.get(1)), wallet); System.out.println("CSV-снимок экспортирован: " + p.get(1)); break;
+            case "import-csv":
+                requireSize(p, 2); WalletCsvCodec.importFrom(Paths.get(p.get(1)), wallet); System.out.println("CSV-снимок импортирован. Данные добавлены к кошельку."); break;
             default: System.out.println("Неизвестная команда. Введите help.");
         }
+    }
+
+    private static void category(List<String> p, Wallet wallet) {
+        if (p.size() == 3) {
+            if (p.get(1).equalsIgnoreCase("expense")) wallet.createExpenseCategory(p.get(2));
+            else if (p.get(1).equalsIgnoreCase("income")) wallet.createIncomeCategory(p.get(2));
+            else throw new IllegalArgumentException("Тип категории: expense или income.");
+            System.out.println("Категория создана."); return;
+        }
+        if (p.size() == 4 && p.get(1).equalsIgnoreCase("delete")) {
+            if (p.get(2).equalsIgnoreCase("expense")) wallet.deleteExpenseCategory(p.get(3));
+            else if (p.get(2).equalsIgnoreCase("income")) wallet.deleteIncomeCategory(p.get(3));
+            else throw new IllegalArgumentException("Тип категории: expense или income.");
+            System.out.println("Категория удалена."); return;
+        }
+        if (p.size() == 5 && p.get(1).equalsIgnoreCase("rename")) {
+            if (p.get(2).equalsIgnoreCase("expense")) wallet.renameExpenseCategory(p.get(3), p.get(4));
+            else if (p.get(2).equalsIgnoreCase("income")) wallet.renameIncomeCategory(p.get(3), p.get(4));
+            else throw new IllegalArgumentException("Тип категории: expense или income.");
+            System.out.println("Категория переименована."); return;
+        }
+        throw new IllegalArgumentException("Неверная команда category. Введите help.");
+    }
+
+    private static void budget(List<String> p, Wallet wallet) {
+        if (p.size() == 3 && p.get(1).equalsIgnoreCase("clear")) { wallet.clearBudget(p.get(2)); System.out.println("Бюджет удалён."); return; }
+        if (p.size() == 3) { wallet.setBudget(p.get(1), amount(p.get(2))); System.out.println("Бюджет установлен или обновлён."); return; }
+        throw new IllegalArgumentException("Неверная команда budget. Введите help.");
     }
 
     private static void transfer(Wallet sender, String senderLogin, String recipientLogin, double value, Storage storage, AuthService auth) {
@@ -96,6 +130,7 @@ public final class Main {
     }
 
     private static double amount(String value) { try { return Double.parseDouble(value.replace(',', '.')); } catch (NumberFormatException e) { throw new IllegalArgumentException("Некорректная сумма: " + value); } }
+    private static LocalDate date(String value) { try { return LocalDate.parse(value); } catch (DateTimeParseException e) { throw new IllegalArgumentException("Некорректная дата «" + value + "». Формат: ГГГГ-ММ-ДД."); } }
     private static void writeReport(String name, String report) { try { Files.write(Paths.get(name), report.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { throw new IllegalStateException("Не удалось записать отчёт: " + e.getMessage()); } }
     private static void requireSize(List<String> parts, int size) { if (parts.size() != size) throw new IllegalArgumentException("Неверное число аргументов. Введите help."); }
     private static List<String> split(String input) {
