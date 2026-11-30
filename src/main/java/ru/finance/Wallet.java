@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 /** Кошелёк одного пользователя: операции, категории и лимиты. */
 public final class Wallet implements Serializable {
     private static final long serialVersionUID = 1L;
+    public static final String TRANSFER_CATEGORY = "Переводы";
     private final List<Transaction> transactions = new ArrayList<>();
     private final Map<String, BudgetCategory> expenseCategories = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private final Set<String> incomeCategories = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -31,6 +32,20 @@ public final class Wallet implements Serializable {
         String key = normalize(category);
         if (!incomeCategories.contains(key)) throw new IllegalArgumentException("Категория доходов не найдена: " + category);
         transactions.add(new Transaction(TransactionType.INCOME, category, amount));
+        return warningsFor(null);
+    }
+
+    /** Создаёт расход, относящийся к переводу другому пользователю. */
+    public List<String> recordTransferOut(String recipientLogin, double amount) {
+        createExpenseCategory(TRANSFER_CATEGORY);
+        transactions.add(new Transaction(TransactionType.EXPENSE, TRANSFER_CATEGORY, amount, recipientLogin));
+        return warningsFor(TRANSFER_CATEGORY);
+    }
+
+    /** Создаёт доход, полученный переводом от другого пользователя. */
+    public List<String> recordTransferIn(String senderLogin, double amount) {
+        createIncomeCategory(TRANSFER_CATEGORY);
+        transactions.add(new Transaction(TransactionType.INCOME, TRANSFER_CATEGORY, amount, senderLogin));
         return warningsFor(null);
     }
 

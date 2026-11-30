@@ -15,6 +15,7 @@ public final class Main {
             "  category expense|income <название>\n" +
             "  budget <категория> <сумма>\n" +
             "  expense <категория> <сумма> | income <категория> <сумма>\n" +
+            "  transfer <логин_получателя> <сумма>\n" +
             "  report | stats <категория1,категория2> | report-file <путь>\n" +
             "  logout | exit\n" +
             "Название категории с пробелами заключайте в кавычки: expense \"Коммунальные услуги\" 3000\n";
@@ -46,13 +47,13 @@ public final class Main {
                         continue;
                     }
                     if (command.equals("logout")) { storage.saveWallet(currentLogin, wallet); currentLogin = null; wallet = null; System.out.println("Вы вышли из аккаунта. Данные сохранены."); continue; }
-                    handleWalletCommand(parts, wallet);
+                    handleWalletCommand(parts, wallet, currentLogin, storage, auth);
                 } catch (IllegalArgumentException | IllegalStateException e) { System.out.println("Ошибка: " + e.getMessage()); }
             }
         }
     }
 
-    private static void handleWalletCommand(List<String> p, Wallet wallet) {
+    private static void handleWalletCommand(List<String> p, Wallet wallet, String currentLogin, Storage storage, AuthService auth) {
         String command = p.get(0).toLowerCase(Locale.ROOT);
         switch (command) {
             case "category":
@@ -68,6 +69,10 @@ public final class Main {
                 requireSize(p, 3); wallet.addExpense(p.get(1), amount(p.get(2))).forEach(System.out::println); System.out.println("Расход добавлен."); break;
             case "income":
                 requireSize(p, 3); wallet.addIncome(p.get(1), amount(p.get(2))).forEach(System.out::println); System.out.println("Доход добавлен."); break;
+            case "transfer":
+                requireSize(p, 3);
+                transfer(wallet, currentLogin, p.get(1), amount(p.get(2)), storage, auth);
+                break;
             case "report": System.out.print(wallet.report()); break;
             case "stats":
                 requireSize(p, 2); System.out.print(wallet.statistics(Arrays.asList(p.get(1).split(",")))); break;
@@ -75,6 +80,19 @@ public final class Main {
                 requireSize(p, 2); writeReport(p.get(1), wallet.report()); System.out.println("Отчёт записан в файл: " + p.get(1)); break;
             default: System.out.println("Неизвестная команда. Введите help.");
         }
+    }
+
+    private static void transfer(Wallet sender, String senderLogin, String recipientLogin, double value, Storage storage, AuthService auth) {
+        if (senderLogin.equalsIgnoreCase(recipientLogin)) throw new IllegalArgumentException("Нельзя перевести деньги самому себе.");
+        String recipient = auth.findLogin(recipientLogin);
+        if (recipient == null) throw new IllegalArgumentException("Получатель не найден: " + recipientLogin);
+        Wallet recipientWallet = storage.loadWallet(recipient);
+        sender.recordTransferOut(recipient, value).forEach(System.out::println);
+        recipientWallet.recordTransferIn(senderLogin, value);
+        // Перевод затрагивает два кошелька: сохраняем оба сразу, не дожидаясь выхода.
+        storage.saveWallet(senderLogin, sender);
+        storage.saveWallet(recipient, recipientWallet);
+        System.out.println("Перевод " + value + " отправлен пользователю " + recipient + ".");
     }
 
     private static double amount(String value) { try { return Double.parseDouble(value.replace(',', '.')); } catch (NumberFormatException e) { throw new IllegalArgumentException("Некорректная сумма: " + value); } }

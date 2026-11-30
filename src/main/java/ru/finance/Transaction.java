@@ -11,8 +11,14 @@ public final class Transaction implements Serializable {
     private final String category;
     private final double amount;
     private final LocalDateTime createdAt;
+    /** Логин второй стороны перевода; для обычной операции отсутствует. */
+    private final String counterpartyLogin;
 
     public Transaction(TransactionType type, String category, double amount) {
+        this(type, category, amount, null);
+    }
+
+    public Transaction(TransactionType type, String category, double amount, String counterpartyLogin) {
         this.type = Objects.requireNonNull(type);
         this.category = requireText(category, "Категория");
         if (!Double.isFinite(amount) || amount <= 0) {
@@ -20,6 +26,7 @@ public final class Transaction implements Serializable {
         }
         this.amount = amount;
         this.createdAt = LocalDateTime.now();
+        this.counterpartyLogin = counterpartyLogin;
     }
 
     private static String requireText(String value, String field) {
@@ -31,4 +38,5 @@ public final class Transaction implements Serializable {
     public String getCategory() { return category; }
     public double getAmount() { return amount; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public String getCounterpartyLogin() { return counterpartyLogin; }
 }

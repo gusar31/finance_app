@@ -26,6 +26,13 @@ public final class AuthService {
         return user.login();
     }
 
+    /** Возвращает исходное написание логина или null, если пользователя нет. */
+    public String findLogin(String login) {
+        if (login == null) return null;
+        User user = users.get(login.trim().toLowerCase(Locale.ROOT));
+        return user == null ? null : user.login();
+    }
+
     private void validate(String login, String password) {
         if (login == null || !login.matches("[A-Za-zА-Яа-я0-9_-]{3,30}")) throw new IllegalArgumentException("Логин: 3–30 букв, цифр, _, -.");
         if (password == null || password.length() < 4) throw new IllegalArgumentException("Пароль должен содержать не менее 4 символов.");
